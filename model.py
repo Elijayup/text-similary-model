@@ -12,7 +12,7 @@ from py_common.model_executor.metrics import *
 
 class TextSimilarityModel:
     def __init__(self, config):
-        backend = TextSimilarityBackend(config)
+        backend = TextSimilarityBackend(config['model_type'], config['model_path'])
         self._executor = WorkerPoolExecutor(
             backend=backend,
             max_workers=config["max_workers"],

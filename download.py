@@ -6,7 +6,7 @@ from py_common.boss import BossClient
 #服务启动前先下载好模型文件
 def download_model(config, model_boss_path =None):
     try:
-        model_path = './models'
+        model_path = config['model_path']
         if not os.path.exists(model_path):
             os.makedirs(model_path)
         boss_client = BossClient(config['boss_pub'])

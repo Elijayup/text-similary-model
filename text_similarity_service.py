@@ -3,6 +3,7 @@
 import logging
 import os
 import sys
+import metrics
 from download import download_model
 from py_common.config import g_config
 from py_common.logger import logger_v2
