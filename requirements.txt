@@ -1,0 +1,2 @@
+py-common==1.0.12
+sentence_transformers

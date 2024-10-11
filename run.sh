@@ -1,0 +1,1 @@
+aws --endpoint-url=http://jssz-inner-boss.bilibili.co s3 sync s3://ai_skynet/bge_large_zh_v1_5 /models
