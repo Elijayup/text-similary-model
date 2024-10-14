@@ -1,2 +1,4 @@
-py-common==1.0.12
-sentence_transformers
+-i https://pypi.bilibili.co/repository/pypi-public/simple/
+discovery-py-client
+py_common
+tokenizers==0.13.2

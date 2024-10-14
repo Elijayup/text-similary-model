@@ -1,0 +1,39 @@
+name: "bls"
+backend: "python"
+max_batch_size: 16
+input [
+  {
+    name: "input"
+    data_type: TYPE_UINT8
+    dims: [ -1 ]
+  }
+]
+output [
+  {
+    name: "output"
+    data_type: TYPE_FP64
+    dims: [ 1 ]
+  }
+]
+
+instance_group [
+    {
+        count: 5
+        kind: KIND_GPU
+        gpus: [ 0 ]
+    }
+]
+
+dynamic_batching {
+  default_queue_policy {
+    timeout_action: REJECT
+    allow_timeout_override: true
+    default_timeout_microseconds: 200000
+    max_queue_size: 1400
+  }
+}
+
+parameters: {
+  key: "FORCE_CPU_ONLY_INPUT_TENSORS"
+  value: {string_value: "no"}
+}

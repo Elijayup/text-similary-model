@@ -1,0 +1,10 @@
+import os
+import logging
+from py_common.boss import BossClient
+
+
+from py_common.config import g_config
+config_path = "/workspace/application.conf"
+g_config.load(config_path)
+boss_client = BossClient(g_config['boss_pub'])
+boss_client.upload_file("/workspace/bge_zh_v1_5.engine")
