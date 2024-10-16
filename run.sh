@@ -2,6 +2,7 @@
 set -x
 # copy configs
 mkdir -p /models
+mkdir -p /tmp/multiproc-tmp
 cp -r models/* /models
 # copy models
 aws --quiet --endpoint-url=http://jssz-inner-boss.bilibili.co s3 sync s3://ai_models/lenna_pic/bge_large_zh_v1_5 /models

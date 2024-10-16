@@ -10,9 +10,7 @@ import logging
 import traceback
 import torch.nn.functional as F
 from torch.nn import functional as F
-
-import py_common.env as env
-from py_common import logger
+from py_common.logger import init_log_v2
 from py_common.config import Config
 from py_common.utils.timestat import TimeStator
 from transformers import AutoTokenizer, AutoModel, AutoConfig
@@ -24,7 +22,7 @@ config_file = "{base_path}/conf/bls.conf".format(base_path=base_path)
 config = Config()
 config.load(config_file)
 config['logger']['billions'] = False####
-logger.init_log_v2(config['logger'])
+init_log_v2(config['logger'])
 logging.getLogger('asyncio').setLevel(logging.WARNING)
 stopwords = set([])
 
