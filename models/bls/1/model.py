@@ -59,7 +59,7 @@ class TritonPythonModel:
                     text_in_bytes = StringIO.BytesIO(text_np)
                     text = text_in_bytes.getvalue().decode("utf-8")
                     input_ids, attention_mask, token_type_ids = process(text)
-                    max_len = 16 ####
+                    max_len = 512 ####
                     input_ids = torch.tensor(input_ids, dtype=torch.int32)
                     input_ids = F.pad(input_ids, (0, max_len - input_ids.shape[1]), 'constant', 0)
                     input_ids_list = torch.cat((input_ids_list, input_ids), dim=0)
