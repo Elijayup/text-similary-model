@@ -19,7 +19,7 @@ from transformers import AutoTokenizer, AutoModel, AutoConfig
 from torch.utils.dlpack import from_dlpack
 from torch.utils.dlpack import to_dlpack
 
-base_path = "/workspace/text-similary-model/models/bls/1"####
+base_path = "/models/bls/1"####
 config_file = "{base_path}/conf/bls.conf".format(base_path=base_path)
 config = Config()
 config.load(config_file)
