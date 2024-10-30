@@ -118,7 +118,7 @@ class TritonPythonModel:
                         logging.error('bls infer timeout, duration={duration}, input={input}, output={output}'.format(duration=self.time_stator.interval('infer'), input=text, output=result))
                         raise pb_utils.TritonModelException('bls infer timeout, duration={duration}, input={input}, output={output}'.format(duration=self.time_stator.interval('infer'), input=text, output=result))
                     else:
-                        logging.warn('bls infer duration={duration}, input={input}, output={output}'.format(duration=self.time_stator.debug_info(), input=text, output="failed"))
+                        logging.warn('bls infer duration={duration}, input={input}, output={output}'.format(duration=self.time_stator.debug_info(), input=text, output="success"))
                     output = torch.ByteTensor(list(bytes(json.dumps(result), 'utf8')))
                     output_res = pb_utils.Tensor.from_dlpack("output", to_dlpack(output))
 
