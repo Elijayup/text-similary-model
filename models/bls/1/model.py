@@ -95,7 +95,7 @@ class TritonPythonModel:
                 logging.error("tranf request failed.",exc_info=True)
 
             try:
-                for infer_response, text in inference_responses, text_list:
+                for infer_response, text in zip(inference_responses, text_list):
                     if infer_response.has_error():
                         logging.error("bls text similary infer failed, input={input}, error={e}".format(input=text, e=infer_response.error().message()))
                         result = dict()
