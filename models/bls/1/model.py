@@ -50,7 +50,6 @@ class TritonPythonModel:
         attention_mask_list = torch.empty(0).int()
         token_type_ids_list = torch.empty(0).int()
         text_list = []
-        logging.info(f"requests {len(requests)}")
         for request in requests:
             #try:
             input_texts = []
@@ -78,6 +77,7 @@ class TritonPythonModel:
                 logging.error("tranf input failed.",exc_info=True)
             self.time_stator.begin("infer")
             inference_response_awaits = []
+        logging.info(f"requests {len(requests)}, text_list {text_list}")
 
         try:
             infer_request = pb_utils.InferenceRequest(
@@ -96,6 +96,7 @@ class TritonPythonModel:
             logging.error("tranf request failed.",exc_info=True)
 
         try:
+            logging.info(f"inference_responses {len(inference_responses)}", )
             for infer_response, text in zip(inference_responses, text_list):
                 if infer_response.has_error():
                     logging.error("bls text similary infer failed, input={input}, error={e}".format(input=text, e=infer_response.error().message()))
