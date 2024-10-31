@@ -105,7 +105,8 @@ class TritonPythonModel:
                     output_res = pb_utils.Tensor.from_dlpack("output", to_dlpack(output))
                     inference_response = pb_utils.InferenceResponse(output_tensors=[output_res])
                     responses.append(inference_response)
-                    return responses
+                    # return responses
+                    continue
 
                 model_output_tensor = pb_utils.get_output_tensor_by_name(
                     infer_response, "logits")
@@ -126,7 +127,14 @@ class TritonPythonModel:
                 inference_response = pb_utils.InferenceResponse(output_tensors=[output_res])
                 responses.append(inference_response)
         except Exception as e:
+            result['value'] = value
+            output = torch.ByteTensor(list(bytes(json.dumps(result), 'utf8')))
+            output_res = pb_utils.Tensor.from_dlpack("output", to_dlpack(output))
+            inference_response = pb_utils.InferenceResponse(output_tensors=[output_res])
+            responses.append(inference_response)
             logging.error("response process failed",exc_info=True)
+
+        logging.info(f"len requests {len(requests)}, len responses {len(responses)}")
             #except Exception as e:
             #    logging.error('Exception on bls, input={input}, error={e}'.format(input=text, e=traceback.format_exc()))
 
