@@ -50,6 +50,7 @@ class TritonPythonModel:
         attention_mask_list = torch.empty(0).int()
         token_type_ids_list = torch.empty(0).int()
         text_list = []
+        logging.info(f"requests {len(requests)}")
         for request in requests:
             #try:
             input_texts = []
