@@ -46,13 +46,14 @@ class TritonPythonModel:
         responses = []
         # Every Python backend must iterate over everyone of the requests
         # and create a pb_utils.InferenceResponse for each of them.
-        input_texts = []
-        input_ids_list = torch.empty(0).int()
-        attention_mask_list = torch.empty(0).int()
-        token_type_ids_list = torch.empty(0).int()
-        text_list = []
+
         for request in requests:
             #try:
+            input_texts = []
+            input_ids_list = torch.empty(0).int()
+            attention_mask_list = torch.empty(0).int()
+            token_type_ids_list = torch.empty(0).int()
+            text_list = []
             try:
                 text_in = pb_utils.get_input_tensor_by_name(request, "input")
                 text_in_batch = from_dlpack(text_in.to_dlpack()).numpy()
