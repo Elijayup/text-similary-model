@@ -103,6 +103,7 @@ class TritonPythonModel:
                     result['value'] = value
                     output = torch.ByteTensor(list(bytes(json.dumps(result), 'utf8')))
                     output_res = pb_utils.Tensor.from_dlpack("output", to_dlpack(output))
+                    inference_response = pb_utils.InferenceResponse(output_tensors=[output_res])
                     responses.append(inference_response)
                     return responses
 
