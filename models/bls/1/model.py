@@ -46,14 +46,13 @@ class TritonPythonModel:
         responses = []
         # Every Python backend must iterate over everyone of the requests
         # and create a pb_utils.InferenceResponse for each of them.
-
+        input_ids_list = torch.empty(0).int()
+        attention_mask_list = torch.empty(0).int()
+        token_type_ids_list = torch.empty(0).int()
+        text_list = []
         for request in requests:
             #try:
             input_texts = []
-            input_ids_list = torch.empty(0).int()
-            attention_mask_list = torch.empty(0).int()
-            token_type_ids_list = torch.empty(0).int()
-            text_list = []
             try:
                 text_in = pb_utils.get_input_tensor_by_name(request, "input")
                 text_in_batch = from_dlpack(text_in.to_dlpack()).numpy()
@@ -79,54 +78,54 @@ class TritonPythonModel:
             self.time_stator.begin("infer")
             inference_response_awaits = []
 
-            try:
-                infer_request = pb_utils.InferenceRequest(
-                        model_name='text_similarity',
-                        requested_output_names=["logits"],
-                        inputs=[pb_utils.Tensor.from_dlpack("input_ids", to_dlpack(input_ids_list.contiguous())),
-                            pb_utils.Tensor.from_dlpack("attention_mask", to_dlpack(attention_mask_list.contiguous())),
-                            pb_utils.Tensor.from_dlpack("token_type_ids", to_dlpack(token_type_ids_list.contiguous()))
-                        ])
-                inference_response_awaits.append(infer_request.async_exec())
+        try:
+            infer_request = pb_utils.InferenceRequest(
+                    model_name='text_similarity',
+                    requested_output_names=["logits"],
+                    inputs=[pb_utils.Tensor.from_dlpack("input_ids", to_dlpack(input_ids_list.contiguous())),
+                        pb_utils.Tensor.from_dlpack("attention_mask", to_dlpack(attention_mask_list.contiguous())),
+                        pb_utils.Tensor.from_dlpack("token_type_ids", to_dlpack(token_type_ids_list.contiguous()))
+                    ])
+            inference_response_awaits.append(infer_request.async_exec())
 
-                inference_responses = await asyncio.gather(
-                    *inference_response_awaits)
-                self.time_stator.end("infer")
-            except Exception as e:
-                logging.error("tranf request failed.",exc_info=True)
+            inference_responses = await asyncio.gather(
+                *inference_response_awaits)
+            self.time_stator.end("infer")
+        except Exception as e:
+            logging.error("tranf request failed.",exc_info=True)
 
-            try:
-                for infer_response, text in zip(inference_responses, text_list):
-                    if infer_response.has_error():
-                        logging.error("bls text similary infer failed, input={input}, error={e}".format(input=text, e=infer_response.error().message()))
-                        result = dict()
-                        value = list()
-                        result['value'] = value
-                        output = torch.ByteTensor(list(bytes(json.dumps(result), 'utf8')))
-                        output_res = pb_utils.Tensor.from_dlpack("output", to_dlpack(output))
-                        responses.append(inference_response)
-                        return responses
-
-                    model_output_tensor = pb_utils.get_output_tensor_by_name(
-                        infer_response, "logits")
+        try:
+            for infer_response, text in zip(inference_responses, text_list):
+                if infer_response.has_error():
+                    logging.error("bls text similary infer failed, input={input}, error={e}".format(input=text, e=infer_response.error().message()))
                     result = dict()
-                    embedding = from_dlpack(model_output_tensor.to_dlpack()).to(torch.float)
-                    logging.info(f"text {text} embedding {embedding[0:10]}")
-                    embedding =embedding.tolist()
-                    result['value'] = {"logits": embedding }
-                                    # timeout
-                    if self.time_stator.interval('infer') > 5000:
-                        logging.error('bls infer timeout, duration={duration}, input={input}, output={output}'.format(duration=self.time_stator.interval('infer'), input=text, output=result))
-                        raise pb_utils.TritonModelException('bls infer timeout, duration={duration}, input={input}, output={output}'.format(duration=self.time_stator.interval('infer'), input=text, output=result))
-                    else:
-                        logging.info('bls infer duration={duration}, input={input}, output={output}'.format(duration=self.time_stator.debug_info(), input=text, output="success"))
+                    value = list()
+                    result['value'] = value
                     output = torch.ByteTensor(list(bytes(json.dumps(result), 'utf8')))
                     output_res = pb_utils.Tensor.from_dlpack("output", to_dlpack(output))
-
-                    inference_response = pb_utils.InferenceResponse(output_tensors=[output_res])
                     responses.append(inference_response)
-            except Exception as e:
-                logging.error("response process failed",exc_info=True)
+                    return responses
+
+                model_output_tensor = pb_utils.get_output_tensor_by_name(
+                    infer_response, "logits")
+                result = dict()
+                embedding = from_dlpack(model_output_tensor.to_dlpack()).to(torch.float)
+                logging.info(f"text {text} embedding {embedding[0:10]}")
+                embedding =embedding.tolist()
+                result['value'] = {"logits": embedding }
+                                # timeout
+                if self.time_stator.interval('infer') > 5000:
+                    logging.error('bls infer timeout, duration={duration}, input={input}, output={output}'.format(duration=self.time_stator.interval('infer'), input=text, output=result))
+                    raise pb_utils.TritonModelException('bls infer timeout, duration={duration}, input={input}, output={output}'.format(duration=self.time_stator.interval('infer'), input=text, output=result))
+                else:
+                    logging.info('bls infer duration={duration}, input={input}, output={output}'.format(duration=self.time_stator.debug_info(), input=text, output="success"))
+                output = torch.ByteTensor(list(bytes(json.dumps(result), 'utf8')))
+                output_res = pb_utils.Tensor.from_dlpack("output", to_dlpack(output))
+
+                inference_response = pb_utils.InferenceResponse(output_tensors=[output_res])
+                responses.append(inference_response)
+        except Exception as e:
+            logging.error("response process failed",exc_info=True)
             #except Exception as e:
             #    logging.error('Exception on bls, input={input}, error={e}'.format(input=text, e=traceback.format_exc()))
 
