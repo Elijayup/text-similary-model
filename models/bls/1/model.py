@@ -96,8 +96,8 @@ class TritonPythonModel:
             logging.error("tranf request failed.",exc_info=True)
 
         try:
-            if inference_responses.has_error():
-                logging.error("bls text similary infer failed, input={input}, error={e}".format(input=text, e=inference_responses.error().message()))
+            if inference_responses[0].has_error():
+                logging.error("bls text similary infer failed, input={input}, error={e}".format(input=text, e=inference_responses[0].error().message()))
                 result = dict()
                 value = list()
                 result['value'] = value
@@ -128,6 +128,7 @@ class TritonPythonModel:
             else:
                 logging.info('bls infer duration={duration}, input={input}, output={output}'.format(duration=self.time_stator.debug_info(), input=text, output="success"))
         except Exception as e:
+            value = list()
             result['value'] = value
             output = torch.ByteTensor(list(bytes(json.dumps(result), 'utf8')))
             output_res = pb_utils.Tensor.from_dlpack("output", to_dlpack(output))
