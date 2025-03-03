@@ -21,7 +21,7 @@ base_path = "/models/bls/1"####
 config_file = "{base_path}/conf/bls.conf".format(base_path=base_path)
 config = Config()
 config.load(config_file)
-config['logger']['billions'] = False####
+config['logger']['billions'] = True####
 init_log_v2(config['logger'])
 logging.getLogger('asyncio').setLevel(logging.WARNING)
 stopwords = set([])
