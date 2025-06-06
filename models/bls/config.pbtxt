@@ -18,7 +18,7 @@ output [
 
 instance_group [
     {
-        count: 2
+        count: 8
         kind: KIND_GPU
         gpus: [ 0 ]
     }
@@ -28,8 +28,8 @@ dynamic_batching {
   default_queue_policy {
     timeout_action: REJECT
     allow_timeout_override: true
-    default_timeout_microseconds: 2000000
-    max_queue_size: 14000
+    default_timeout_microseconds: 5000000
+    max_queue_size: 2000
   }
 }
 
