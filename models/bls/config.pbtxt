@@ -29,7 +29,7 @@ dynamic_batching {
     timeout_action: REJECT
     allow_timeout_override: true
     default_timeout_microseconds: 5000000
-    max_queue_size: 2000
+    max_queue_size: 1000
   }
 }
 
