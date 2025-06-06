@@ -25,6 +25,7 @@ instance_group [
 ]
 
 dynamic_batching {
+  preferred_batch_size: [8, 16]
   default_queue_policy {
     timeout_action: REJECT
     allow_timeout_override: true
