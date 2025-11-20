@@ -44,12 +44,7 @@ class TritonPythonModel:
         logging.info("[INIT] Initializing model...")
         self.model_config = json.loads(args['model_config'])
         self.time_stator = TimeStator()
-        self.config = Config()
-        try:
-            self.config.load(config_file)
-            logging.info("[INIT] Config loaded.")
-        except Exception as e:
-            logging.error("[ERROR] Config load failed:", exc_info=True)
+
         logging.info("[INIT] Model initialization complete.")
 
     async def execute(self, requests):

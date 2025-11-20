@@ -1,4 +1,5 @@
 -i https://pypi.bilibili.co/repository/pypi-public/simple/
 discovery-py-client
-py_common
+py_common==1.0.13
+transformers
 tokenizers==0.13.2
