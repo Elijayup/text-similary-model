@@ -1,7 +1,7 @@
 name: "text_similarity"
 platform: "tensorrt_plan"
 default_model_filename: "bge_zh_v1_5_a10.engine"
-max_batch_size: 16
+max_batch_size: 256
 input [
     {
         name: "input_ids"
@@ -32,7 +32,7 @@ output [
 ]
 instance_group [
     {
-        count: 2
+        count: 4
         kind: KIND_GPU
         gpus: [ 0 ]
     }
