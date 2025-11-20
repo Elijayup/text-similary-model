@@ -1,6 +1,6 @@
 name: "bls"
 backend: "python"
-max_batch_size: 16
+max_batch_size: 256
 input [
   {
     name: "input"
@@ -25,7 +25,7 @@ instance_group [
 ]
 
 dynamic_batching {
-  preferred_batch_size: [256, 1024]
+  preferred_batch_size: [16, 256]
   default_queue_policy {
     timeout_action: REJECT
     allow_timeout_override: true
