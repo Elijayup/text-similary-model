@@ -1,149 +1,136 @@
 import triton_python_backend_utils as pb_utils
 import json
 import torch
-import numpy as np
 import asyncio
-import io as StringIO
-import datetime
-import re
-import logging
-import traceback
-import torch.nn.functional as F
 from torch.nn import functional as F
-from py_common.logger import init_log_v2
+from transformers import AutoTokenizer
 from py_common.config import Config
 from py_common.utils.timestat import TimeStator
-from transformers import AutoTokenizer, AutoModel, AutoConfig
-from torch.utils.dlpack import from_dlpack
-from torch.utils.dlpack import to_dlpack
+from py_common.logger import logger_v2
+from torch.utils.dlpack import from_dlpack, to_dlpack
+import logging
 
-base_path = "/models/bls/1"####
-config_file = "{base_path}/conf/bls.conf".format(base_path=base_path)
+base_path = "/models/bls/1"
+config_file = f"{base_path}/conf/bls.conf"
 config = Config()
 config.load(config_file)
 config['logger']['billions'] = True####
-init_log_v2(config['logger'])
+logger_v2.init_log_v2(config['logger'])
 logging.getLogger('asyncio').setLevel(logging.WARNING)
+
+# 延迟初始化
+tokenizer = None
 stopwords = set([])
 
-BGE_MODEL_PATH = '{base_path}/text-similarity/'.format(base_path=base_path)
-tokenizer = AutoTokenizer.from_pretrained(BGE_MODEL_PATH)
+def get_tokenizer():
+    global tokenizer
+    if tokenizer is None:
+        logging.info("[INIT] Loading tokenizer...")
+        tokenizer = AutoTokenizer.from_pretrained(f"{base_path}/text-similarity/")
+        logging.info("[INIT] Tokenizer loaded.")
+    return tokenizer
 
-def process(text):
-    inputs = tokenizer([text], padding=True, truncation=True, return_tensors='pt')
-    inputs_detach = {k: v.detach().cpu().numpy() for k, v in inputs.items()}
-    # logging.info(f"input_ids {inputs_detach['input_ids']} ,attention {inputs_detach['attention_mask']} token {inputs_detach['token_type_ids']} ")
-    return (inputs_detach['input_ids'], inputs_detach['attention_mask'], inputs_detach['token_type_ids'])
+def process_batch(text_list, max_len=512):
+    tok = get_tokenizer()
+    inputs = tok(text_list, padding=True, truncation=True, return_tensors='pt')
+    # padding到 max_len
+    input_ids = F.pad(inputs['input_ids'], (0, max_len - inputs['input_ids'].shape[1]), 'constant', 0)
+    attention_mask = F.pad(inputs['attention_mask'], (0, max_len - inputs['attention_mask'].shape[1]), 'constant', 0)
+    token_type_ids = F.pad(inputs.get('token_type_ids', torch.zeros_like(input_ids)), (0, max_len - inputs['input_ids'].shape[1]), 'constant', 0)
+    return input_ids.int(), attention_mask.int(), token_type_ids.int()
 
 class TritonPythonModel:
     def initialize(self, args):
+        logging.info("[INIT] Initializing model...")
         self.model_config = json.loads(args['model_config'])
         self.time_stator = TimeStator()
+        self.config = Config()
+        try:
+            self.config.load(config_file)
+            logging.info("[INIT] Config loaded.")
+        except Exception as e:
+            logging.error("[ERROR] Config load failed:", exc_info=True)
+        logging.info("[INIT] Model initialization complete.")
 
-    # You must add the Python 'async' keyword to the beginning of `execute`
-    # function if you want to use `async_exec` function.
     async def execute(self, requests):
         responses = []
-        # Every Python backend must iterate over everyone of the requests
-        # and create a pb_utils.InferenceResponse for each of them.
-        input_ids_list = torch.empty(0).int()
-        attention_mask_list = torch.empty(0).int()
-        token_type_ids_list = torch.empty(0).int()
         text_list = []
+
+        logging.info(f"[EXEC] Received {len(requests)} requests.")
+
+        # 收集所有输入文本
         for request in requests:
-            #try:
-            input_texts = []
             try:
                 text_in = pb_utils.get_input_tensor_by_name(request, "input")
                 text_in_batch = from_dlpack(text_in.to_dlpack()).numpy()
-                for idx, text_np in enumerate(text_in_batch):
-                    text_in_bytes = StringIO.BytesIO(text_np)
-                    text = text_in_bytes.getvalue().decode("utf-8")
+                for text_np in text_in_batch:
+                    text = text_np.tobytes().decode("utf-8")
                     text_list.append(text)
-                    input_ids, attention_mask, token_type_ids = process(text)
-                    max_len = 512 ####
-                    input_ids = torch.tensor(input_ids, dtype=torch.int32)
-                    input_ids = F.pad(input_ids, (0, max_len - input_ids.shape[1]), 'constant', 0)
-                    input_ids_list = torch.cat((input_ids_list, input_ids), dim=0)
-                    attention_mask = torch.tensor(attention_mask, dtype=torch.int32)
-                    attention_mask = F.pad(attention_mask, (0, max_len - attention_mask.shape[1]), 'constant', 0)
-                    attention_mask_list = torch.cat((attention_mask_list, attention_mask), dim=0)
-                    token_type_ids = torch.tensor(token_type_ids, dtype=torch.int32)
-                    token_type_ids = F.pad(token_type_ids, (0, max_len - token_type_ids.shape[1]), 'constant', 0)
-                    token_type_ids_list = torch.cat((token_type_ids_list, token_type_ids), dim=0)
-                    
-                #logging.info(f"input_ids {input_ids_list} attention_mask {attention_mask_list} token {token_type_ids_list}  ")
             except Exception as e:
-                logging.error("tranf input failed.",exc_info=True)
-            self.time_stator.begin("infer")
-            inference_response_awaits = []
-        logging.info(f"requests text_list {text_list}")
+                logging.error("[ERROR] Input processing failed:", exc_info=True)
+
+        if not text_list:
+            logging.warning("[EXEC] No valid input, returning empty responses.")
+            for _ in requests:
+                responses.append(pb_utils.InferenceResponse())
+            return responses
+
+        logging.info("[EXEC] Processing batch of size: %d", len(text_list))
+
+        # 批量处理
+        input_ids_list, attention_mask_list, token_type_ids_list = process_batch(text_list)
+        logging.info("[EXEC] Batch tokenization complete. Preparing inference request...")
+
+        # 开始计时
+        self.time_stator.begin("infer")
 
         try:
             infer_request = pb_utils.InferenceRequest(
-                    model_name='text_similarity',
-                    requested_output_names=["logits"],
-                    inputs=[pb_utils.Tensor.from_dlpack("input_ids", to_dlpack(input_ids_list.contiguous())),
-                        pb_utils.Tensor.from_dlpack("attention_mask", to_dlpack(attention_mask_list.contiguous())),
-                        pb_utils.Tensor.from_dlpack("token_type_ids", to_dlpack(token_type_ids_list.contiguous()))
-                    ])
-            inference_response_awaits.append(infer_request.async_exec())
-
-            inference_responses = await asyncio.gather(
-                *inference_response_awaits)
+                model_name='text_similarity',
+                requested_output_names=["logits"],
+                inputs=[
+                    pb_utils.Tensor.from_dlpack("input_ids", to_dlpack(input_ids_list.contiguous())),
+                    pb_utils.Tensor.from_dlpack("attention_mask", to_dlpack(attention_mask_list.contiguous())),
+                    pb_utils.Tensor.from_dlpack("token_type_ids", to_dlpack(token_type_ids_list.contiguous()))
+                ])
+            inference_responses = await asyncio.gather(infer_request.async_exec())
             self.time_stator.end("infer")
+            logging.info("[EXEC] Inference executed, duration=%dms", self.time_stator.interval("infer"))
         except Exception as e:
-            logging.error("tranf request failed.",exc_info=True)
+            logging.error("[ERROR] Inference request failed:", exc_info=True)
+            inference_responses = []
 
-        try:
-            if inference_responses[0].has_error():
-                logging.error("bls text similary infer failed, input={input}, error={e}".format(input=text, e=inference_responses[0].error().message()))
-                result = dict()
-                value = list()
-                result['value'] = value
-                output = torch.ByteTensor(list(bytes(json.dumps(result), 'utf8')))
-                output_res = pb_utils.Tensor.from_dlpack("output", to_dlpack(output))
-                inference_response = pb_utils.InferenceResponse(output_tensors=[output_res])
-                for _ in range(len(requests)):
-                    responses.append(inference_response)
-                return responses
-                # continue
+        # 检查是否超时（5秒为例）
+        if self.time_stator.interval("infer") > 5000:
+            logging.error("[ERROR] Inference timeout, duration=%dms", self.time_stator.interval("infer"))
+            for _ in requests:
+                responses.append(pb_utils.InferenceResponse())
+            return responses
 
-            model_output_tensor = pb_utils.get_output_tensor_by_name(
-                inference_responses[0], "logits")
-            result = dict()
-            embedding = from_dlpack(model_output_tensor.to_dlpack()).to(torch.float)
-            embedding_list =embedding.tolist()
-            for emb, text in zip(embedding_list, text_list):
-                result['value'] = {"logits": emb }
-                output = torch.ByteTensor(list(bytes(json.dumps(result), 'utf8')))
-                output_res = pb_utils.Tensor.from_dlpack("output", to_dlpack(output))
-                inference_response = pb_utils.InferenceResponse(output_tensors=[output_res])
-                responses.append(inference_response)
-                logging.info(f"text {text}  emb {emb[:10]}")
-            # timeout
-            if self.time_stator.interval('infer') > 5000:
-                logging.error('bls infer timeout, duration={duration}, input={input}, output={output}'.format(duration=self.time_stator.interval('infer'), input=text, output=result))
-                raise pb_utils.TritonModelException('bls infer timeout, duration={duration}, input={input}, output={output}'.format(duration=self.time_stator.interval('infer'), input=text, output=result))
-            else:
-                logging.info('bls infer duration={duration}, input={input}, output={output}'.format(duration=self.time_stator.debug_info(), input=text, output="success"))
-        except Exception as e:
-            value = list()
-            result['value'] = value
-            output = torch.ByteTensor(list(bytes(json.dumps(result), 'utf8')))
-            output_res = pb_utils.Tensor.from_dlpack("output", to_dlpack(output))
-            inference_response = pb_utils.InferenceResponse(output_tensors=[output_res])
-            for _ in range(len(requests)):
-                responses.append(inference_response)
-            logging.error("response process failed",exc_info=True)
+        # 处理返回结果
+        for inference_response in inference_responses:
+            try:
+                if inference_response.has_error():
+                    logging.error("[ERROR] Inference response error: %s", inference_response.error().message())
+                    continue
 
-        logging.info(f"len requests {len(requests)}, len responses {len(responses)}")
-            #except Exception as e:
-            #    logging.error('Exception on bls, input={input}, error={e}'.format(input=text, e=traceback.format_exc()))
+                model_output_tensor = pb_utils.get_output_tensor_by_name(inference_response, "logits")
+                embedding = from_dlpack(model_output_tensor.to_dlpack()).to(torch.float)
+                embedding_list = embedding.tolist()
 
-        # You should return a list of pb_utils.InferenceResponse. Length
-        # of this list must match the length of `requests` list.
+                for emb, text in zip(embedding_list, text_list):
+                    result = {'value': {"logits": emb}}
+                    output = torch.ByteTensor(list(bytes(json.dumps(result), 'utf8')))
+                    output_res = pb_utils.Tensor.from_dlpack("output", to_dlpack(output))
+                    responses.append(pb_utils.InferenceResponse(output_tensors=[output_res]))
+                    logging.info("[EXEC] Processed text: %s..., emb_len: %d", text[:20], len(emb))
+            except Exception as e:
+                logging.error("[ERROR] Response processing failed:", exc_info=True)
+
+        logging.info("[EXEC] Total responses: %d", len(responses))
         return responses
 
     def finalize(self):
-        print('Cleaning up...')
+        logging.info("[FINALIZE] Cleaning up Triton model...")
+
+logger_v2.deinit_log()
