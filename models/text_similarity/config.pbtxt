@@ -1,7 +1,7 @@
 name: "text_similarity"
 platform: "tensorrt_plan"
 default_model_filename: "bge_zh_v1_5_a10.engine"
-max_batch_size: 256
+max_batch_size: 128
 input [
     {
         name: "input_ids"
